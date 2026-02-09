@@ -11,9 +11,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.launch
 import ru.otus.cryptosample.CoinsSampleApp
+import ru.otus.cryptosample.R
 import ru.otus.cryptosample.coins.feature.adapter.CoinsAdapter
+import ru.otus.cryptosample.coins.feature.adapter.CoinsItemAnimator
+import ru.otus.cryptosample.coins.feature.adapter.toAdapterItems
 import ru.otus.cryptosample.coins.feature.di.DaggerCoinListComponent
 import ru.otus.cryptosample.databinding.FragmentCoinListBinding
 import javax.inject.Inject
@@ -29,6 +33,11 @@ class CoinListFragment : Fragment() {
     private val viewModel: CoinListViewModel by viewModels { factory }
 
     private lateinit var coinsAdapter: CoinsAdapter
+    private val sharedViewPool = RecyclerView.RecycledViewPool()
+
+    init {
+        sharedViewPool.setMaxRecycledViews(R.layout.item_coin, 10)
+    }
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
@@ -59,22 +68,28 @@ class CoinListFragment : Fragment() {
     }
 
     private fun setupRecyclerView() {
-        coinsAdapter = CoinsAdapter()
+        coinsAdapter = CoinsAdapter(sharedViewPool)
 
         val gridLayoutManager = GridLayoutManager(requireContext(), 2)
         gridLayoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int {
                 return when (coinsAdapter.getItemViewType(position)) {
-                    0 -> 2 // Category header spans full width
-                    1 -> 1 // Coin item spans half width
+                    R.layout.item_coin_inner_list,
+                    R.layout.item_category_header -> 2 // Category header spans full width
+                    R.layout.item_coin -> 1 // Coin item spans half width
                     else -> 1
                 }
             }
         }
 
+        gridLayoutManager.recycleChildrenOnDetach = true
         binding.recyclerView.apply {
             layoutManager = gridLayoutManager
             adapter = coinsAdapter
+            itemAnimator = CoinsItemAnimator()
+            setItemViewCacheSize(4)
+            setHasFixedSize(true)
+            setRecycledViewPool(sharedViewPool)
         }
     }
 
@@ -99,11 +114,13 @@ class CoinListFragment : Fragment() {
     }
 
     private fun renderState(state: CoinsScreenState) {
-        coinsAdapter.setData(state.categories)
+        coinsAdapter.submitList(state.toAdapterItems())
     }
+
 
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+        sharedViewPool.clear()
     }
 }
